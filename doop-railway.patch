@@ -1,0 +1,116 @@
+--- a/shared/instanceSettings.ts
++++ b/shared/instanceSettings.ts
+@@ -18,7 +18,7 @@
+ }
+
+ export const DEFAULT_INSTANCE_SETTINGS: InstanceSettings = {
+-  emailPasswordSignup: true,
++  emailPasswordSignup: false,
+   ssoAutoRedirect: false,
+   defaultWorkspaceId: null,
+ }
+--- a/server/auth.ts
++++ b/server/auth.ts
+@@ -1,6 +1,6 @@
+ import { env } from './env.ts'
+ import { betterAuth } from 'better-auth'
+-import { APIError } from 'better-auth/api'
++import { APIError, createAuthMiddleware } from 'better-auth/api'
+ import { eq, inArray, or, isNull, ne, and, sql } from 'drizzle-orm'
+ import { admin, mcp, genericOAuth, oneTimeToken } from 'better-auth/plugins'
+ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+@@ -509,7 +509,17 @@
+           const origin = request?.headers.get('origin')
+           return origin ? [origin] : []
+         },
+-    database: drizzleAdapter(db, { provider: 'pg', schema: authSchema }),
++    hooks: {
++      before: createAuthMiddleware(async (ctx) => {
++        if (ctx.path === '/sign-up/email' && !getInstanceSettings().emailPasswordSignup) {
++          throw new APIError('FORBIDDEN', {
++            code: 'SIGNUP_DISABLED',
++            message: 'Sign-up with email and password is off on this instance.',
++          })
++        }
++      }),
++    },
++    database: drizzleAdapter(db, { provider: 'pg', schema: authSchema, transaction: true }),
+     /* Social providers, each absent unless its <PREFIX>_* pair is set.
+        Google always sends email_verified; Microsoft sends it (or
+        verified_primary_email) only if the app registration's optional
+--- a/server/index.ts
++++ b/server/index.ts
+@@ -53,6 +53,7 @@
+ import { emptyBodyByDefault, routeErrorAnswer } from './http.ts'
+ import { eq, inArray } from 'drizzle-orm'
+ import { toNodeHandler, fromNodeHeaders } from 'better-auth/node'
++import { runWithTransaction } from '@better-auth/core/context'
+ import { oAuthDiscoveryMetadata } from 'better-auth/plugins'
+ import { WebSocketServer, WebSocket } from 'ws'
+ import { GuideLimitError, PageLimitError, store, type HoldScope } from './store.ts'
+@@ -230,6 +231,25 @@
+ actions.hydrateLogs(data)
+ seed()
+
++// The first owner is created on an empty database before the HTTP listener opens.
++const [existingDoopUser] = await db.select({ id: authSchema.user.id }).from(authSchema.user).limit(1)
++if (!existingDoopUser) {
++  try {
++    const { adapter } = await auth.$context
++    await runWithTransaction(adapter, () => auth.api.createUser({
++      body: {
++        email: 'owner@doop.invalid',
++        name: 'Owner',
++        password: process.env.DOOP_OWNER_PASSWORD!,
++        role: 'admin',
++      },
++    }))
++  } catch {
++    // Auth errors can carry request inputs. Log only the failed step.
++    throw new Error('Doop failed to create the initial owner account.')
++  }
++}
++
+ /* Never-attempted queued cards get their first pickup after boot. Hydration
+    marks interrupted claimed cards as failed, so they are excluded until a
+    human explicitly retries them. */
+--- a/server/mailer.ts
++++ b/server/mailer.ts
+@@ -39,6 +39,8 @@
+ export async function sendMail(opts: Mail) {
+   if (env.DOOP_TEST_HOOKS) testOutbox.push(opts)
+   if (!transport) {
++    // Reset and verification mail can contain login credentials.
++    if (env.isProduction) return
+     console.log(
+       `[mail] SMTP not configured — logging instead\n  to: ${opts.to}\n  subject: ${opts.subject}\n  ${opts.text.replace(/\n/g, '\n  ')}`,
+     )
+--- a/src/pages/AuthPage.tsx
++++ b/src/pages/AuthPage.tsx
+@@ -668,6 +668,12 @@
+             {t(mode === 'signin' ? 'auth.noAccountSignUp' : 'auth.haveAccountSignIn')}
+           </Button>
+         )}
++        <a
++          className="self-center text-caption text-ink-faint underline hover:text-ink"
++          href="https://github.com/RockinPaul/doop_railway_template"
++        >
++          Source code (AGPL)
++        </a>
+       </AuthCard>
+     </Screen>
+   )
+--- a/src/components/DashShell.tsx
++++ b/src/components/DashShell.tsx
+@@ -190,6 +190,11 @@
+             <ExportIcon size="rail" /> {t('shell.website')}
+           </a>
+         </DropdownMenuItem>
++        <DropdownMenuItem asChild>
++          <a href="https://github.com/RockinPaul/doop_railway_template" target="_blank" rel="noopener noreferrer">
++            <ExportIcon size="rail" /> Source code (AGPL)
++          </a>
++        </DropdownMenuItem>
+         <DropdownMenuSeparator />
+         {/* the theme is one click from every page; picking one keeps the menu
+             open so the change can be seen, and judged, before it closes */}
