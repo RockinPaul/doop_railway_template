@@ -1,6 +1,6 @@
 # Deploy and Host Doop on Railway
 
-Doop is a multiplayer design canvas where people and AI agents can edit live through a browser and MCP. This community template builds Doop v0.17.0 from its upstream source and pairs it with private PostgreSQL 16.
+Doop is a multiplayer design canvas where people and AI agents can edit live through a browser and MCP. This community template builds Doop v0.20.0 from its upstream source and pairs it with private PostgreSQL 16.
 
 ## About Hosting Doop
 
@@ -17,7 +17,7 @@ Doop serves its web app, WebSockets and MCP endpoint on the Railway HTTPS domain
 ### Deployment Dependencies
 
 - [Doop upstream source and docs](https://github.com/doop-design/doop)
-- [Pinned Doop release](https://github.com/doop-design/doop/releases/tag/v0.17.0)
+- [Pinned Doop release](https://github.com/doop-design/doop/releases/tag/v0.20.0)
 - [Template source and build instructions](https://github.com/RockinPaul/doop_railway_template)
 
 ### Implementation Details

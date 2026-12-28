@@ -1,6 +1,6 @@
 # Doop on Railway
 
-Doop is a multiplayer design canvas with live editing and an MCP endpoint. This community template builds [Doop v0.17.0](https://github.com/doop-design/doop/releases/tag/v0.17.0) from source and runs it with private PostgreSQL 16.
+Doop is a multiplayer design canvas with live editing and an MCP endpoint. This community template builds [Doop v0.20.0](https://github.com/doop-design/doop/releases/tag/v0.20.0) from source and runs it with private PostgreSQL 16.
 
 ## First sign-in
 

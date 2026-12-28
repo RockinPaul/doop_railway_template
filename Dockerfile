@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 FROM alpine:3.22 AS source
-ARG DOOP_TAG=v0.17.0
+ARG DOOP_TAG=v0.20.0
 ADD https://github.com/doop-design/doop.git#${DOOP_TAG} /upstream
 COPY doop-railway.patch /doop-railway.patch
 RUN apk add --no-cache patch \
@@ -13,6 +13,7 @@ WORKDIR /app
 COPY --from=source /upstream/package.json /upstream/bun.lock ./
 RUN bun install --frozen-lockfile
 COPY --from=source /upstream .
+RUN bun scripts/register-addons.mjs
 RUN bun run build
 
 FROM oven/bun:1.4.5 AS deps
@@ -20,11 +21,11 @@ WORKDIR /app
 COPY --from=source /upstream/package.json /upstream/bun.lock ./
 RUN bun install --frozen-lockfile --production
 
-FROM node:26.13.1-slim
+FROM node:26.15.1-slim
 WORKDIR /app
 RUN apt-get update \
   && apt-get install -y --no-install-recommends chromium \
-    fonts-liberation fonts-dejavu-core fonts-noto-color-emoji util-linux \
+    fonts-liberation fonts-dejavu-core fonts-noto-color-emoji ghostscript util-linux \
   && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production \
@@ -39,8 +40,9 @@ ENV NODE_ENV=production \
 COPY --from=source /upstream/package.json ./
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY --from=source /upstream/server ./server
-COPY --from=source /upstream/shared ./shared
+COPY --from=build /app/server ./server
+COPY --from=build /app/shared ./shared
+COPY --from=source /upstream/generated ./generated
 COPY --chmod=755 doop-entrypoint.sh /usr/local/bin/doop-entrypoint
 EXPOSE 4400
 ENTRYPOINT ["/usr/local/bin/doop-entrypoint"]
